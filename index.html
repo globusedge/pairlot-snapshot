@@ -340,6 +340,8 @@
         status.textContent = "Select at least one partner type.";
         return;
       }
+      window.dataLayer = window.dataLayer || [];
+      window.dataLayer.push({event: "snapshot_submit_attempt"});
       const payload = {
         direction: direction,
         first_name: data.get("first_name"),
@@ -368,6 +370,7 @@
         if (!response.ok) {
           throw new Error(result.detail || "Could not request snapshot.");
         }
+        window.dataLayer.push({event: "snapshot_request_accepted"});
         status.textContent = result.message;
         form.reset();
         document.getElementById("snapshotPartnerTypes").hidden = true;
