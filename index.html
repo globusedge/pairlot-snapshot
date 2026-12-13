@@ -340,8 +340,7 @@
         status.textContent = "Select at least one partner type.";
         return;
       }
-      window.dataLayer = window.dataLayer || [];
-      window.dataLayer.push({event: "snapshot_submit_attempt"});
+      gtag("event", "snapshot_submit_attempt", {send_to: "G-KWERVSFLK0"});
       const payload = {
         direction: direction,
         first_name: data.get("first_name"),
@@ -370,7 +369,7 @@
         if (!response.ok) {
           throw new Error(result.detail || "Could not request snapshot.");
         }
-        window.dataLayer.push({event: "snapshot_request_accepted"});
+        gtag("event", "snapshot_request_accepted", {send_to: "G-KWERVSFLK0"});
         status.textContent = result.message;
         form.reset();
         document.getElementById("snapshotPartnerTypes").hidden = true;
