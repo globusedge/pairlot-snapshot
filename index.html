@@ -22,10 +22,10 @@
     <div class="pairlot-snapshot-map" aria-label="Anonymous partner market map preview">
       <div class="pairlot-map-axis pairlot-map-axis--vertical"></div>
       <div class="pairlot-map-axis pairlot-map-axis--horizontal"></div>
-      <span class="pairlot-map-label pairlot-map-label--tl">High scale<br>Lower reach</span>
-      <span class="pairlot-map-label pairlot-map-label--tr">High scale<br>High reach</span>
-      <span class="pairlot-map-label pairlot-map-label--bl">Emerging<br>Specialists</span>
-      <span class="pairlot-map-label pairlot-map-label--br">Focused<br>High reach</span>
+      <span class="pairlot-map-label pairlot-map-label--tl">Potential<br>partners</span>
+      <span class="pairlot-map-label pairlot-map-label--tr">Priority<br>examples</span>
+      <span class="pairlot-map-label pairlot-map-label--bl">More to<br>explore</span>
+      <span class="pairlot-map-label pairlot-map-label--br">Potential<br>partners</span>
       <span class="pairlot-map-dot" style="--x:18%;--y:68%;"></span>
       <span class="pairlot-map-dot pairlot-map-dot--gold" style="--x:33%;--y:52%;"></span>
       <span class="pairlot-map-dot" style="--x:48%;--y:31%;"></span>
@@ -36,7 +36,7 @@
       <span class="pairlot-map-dot pairlot-map-dot--gold" style="--x:61%;--y:66%;"></span>
       <span class="pairlot-map-dot" style="--x:82%;--y:72%;"></span>
       <span class="pairlot-map-dot" style="--x:70%;--y:33%;"></span>
-      <div class="pairlot-map-footnote">10 partner records mapped anonymously</div>
+      <div class="pairlot-map-footnote">Illustrative preview</div>
     </div>
   </div>
 
@@ -44,14 +44,13 @@
     <div class="pairlot-snapshot__grid">
       <label>
         First name
-        <input name="first_name" autocomplete="given-name" required>
+        <input name="first_name" autocomplete="given-name" required maxlength="80">
       </label>
       <label>
         Last name
-        <input name="last_name" autocomplete="family-name" required>
+        <input name="last_name" autocomplete="family-name" required maxlength="80">
       </label>
     </div>
-
     <label>
       Work email
       <input name="email" type="email" autocomplete="email" placeholder="name@company.com" required>
@@ -68,16 +67,23 @@
     </label>
 
     <label>
-      I want to find
-      <select name="partner_type" required>
-        <option value="Reseller / VAR">Reseller / VAR partners</option>
-        <option value="MSP">Managed service providers</option>
-        <option value="SI">System integrators</option>
-        <option value="GSI">Global system integrators</option>
-        <option value="Consulting Partner">Consulting partners</option>
-        <option value="Software vendors / ISVs">Software vendors / ISVs</option>
+      I am
+      <select name="direction" required>
+        <option value="">Select your search</option>
+        <option value="isv_seeking_channel">An ISV looking for channel partners</option>
+        <option value="channel_seeking_isv">A channel partner looking for ISVs</option>
       </select>
     </label>
+
+    <fieldset id="snapshotPartnerTypes" hidden>
+      <legend>I want to find</legend>
+      <label><input type="checkbox" name="partner_type" value="Reseller / VAR"> Reseller / VAR partners</label>
+      <label><input type="checkbox" name="partner_type" value="Distributor / Value Added Distributor"> Distributors / Value Added Distributors</label>
+      <label><input type="checkbox" name="partner_type" value="MSP"> Managed service providers</label>
+      <label><input type="checkbox" name="partner_type" value="SI"> System integrators</label>
+      <label><input type="checkbox" name="partner_type" value="GSI"> Global system integrators</label>
+      <label><input type="checkbox" name="partner_type" value="Consulting Partner"> Consulting partners</label>
+    </fieldset>
 
     <label>
       Region
@@ -236,6 +242,10 @@
     min-height: auto;
     margin-top: 4px;
   }
+  #snapshotPartnerTypes { border: 1px solid rgba(255,255,255,.16); border-radius: 8px; padding: 12px; }
+  #snapshotPartnerTypes[hidden] { display: none; }
+  #snapshotPartnerTypes label { display: flex; align-items: center; gap: 8px; margin: 8px 0; font-weight: 500; }
+  #snapshotPartnerTypes input { width: auto; min-height: auto; margin: 0; }
   .pairlot-snapshot button {
     min-height: 48px;
     border: 0;
@@ -318,13 +328,20 @@
       event.preventDefault();
       if (submitting || !securityToken) return;
       const data = new FormData(form);
+      const direction = data.get("direction");
+      const partnerTypes = direction === "channel_seeking_isv" ? ["Software vendors / ISVs"] : data.getAll("partner_type");
+      if (!partnerTypes.length) {
+        status.textContent = "Select at least one partner type.";
+        return;
+      }
       const payload = {
+        direction: direction,
         first_name: data.get("first_name"),
         last_name: data.get("last_name"),
         email: data.get("email"),
         company_name: data.get("company_name"),
         company_website: data.get("company_website"),
-        partner_types: [data.get("partner_type")],
+        partner_types: partnerTypes,
         regions: [data.get("region")],
         turnstile_token: securityToken,
         utm_source: new URLSearchParams(window.location.search).get("utm_source") || "pairlot.com",
@@ -334,7 +351,7 @@
 
       button.disabled = true;
       submitting = true;
-      status.textContent = "Sending verification email...";
+      status.textContent = "Preparing and sending your snapshot...";
       try {
         const response = await fetch(endpoint, {
           method: "POST",
@@ -347,6 +364,7 @@
         }
         status.textContent = result.message;
         form.reset();
+        document.getElementById("snapshotPartnerTypes").hidden = true;
       } catch (error) {
         status.textContent = error.message;
       } finally {
@@ -355,6 +373,11 @@
         button.disabled = true;
         if (window.turnstile && widgetId !== null) window.turnstile.reset(widgetId);
       }
+    });
+    const directionField = form.elements.direction;
+    const typeFields = document.getElementById("snapshotPartnerTypes");
+    directionField.addEventListener("change", function () {
+      typeFields.hidden = directionField.value !== "isv_seeking_channel";
     });
   }());
 </script>
