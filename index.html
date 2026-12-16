@@ -18,7 +18,7 @@
   <main>
 <!-- Pairlot Partner Market Snapshot widget -->
 <section class="pairlot-snapshot" id="partner-market-snapshot">
-  <div class="pairlot-snapshot__copy">
+  <div class="pairlot-snapshot__copy" id="snapshotPreviewPanel" aria-live="polite">
     <p class="pairlot-snapshot__eyebrow">Free partner market snapshot</p>
     <h2>See the size of your next partner universe</h2>
     <p>
@@ -269,6 +269,9 @@
     margin: 0;
     min-height: 24px;
   }
+  .snapshot-result-graph { display: block; width: 100%; height: auto; border-radius: 10px; margin: 18px 0; }
+  .snapshot-result-cta { display: inline-block; padding: 13px 20px; border-radius: 8px; background: #2A7DE1; color: white; font-weight: 800; text-decoration: none; margin-top: 12px; }
+  .snapshot-result-mail { color: #C7D8EF; font-size: 14px; }
   @media (max-width: 820px) {
     .pairlot-snapshot {
       grid-template-columns: 1fr;
@@ -283,6 +286,8 @@
   (function () {
     const form = document.getElementById("pairlotSnapshotForm");
     const status = document.getElementById("pairlotSnapshotStatus");
+    const previewPanel = document.getElementById("snapshotPreviewPanel");
+    let previewRun = 0;
     const endpoint = "https://pairlot-snapshot-gateway.amit-515.workers.dev/api/partner-market-snapshot/request";
     const button = form.querySelector("button[type='submit']");
     let siteKey = "";
@@ -330,6 +335,69 @@
     window.resetPairlotSnapshotStatus = resetSnapshotStatus;
     window.addEventListener("pageshow", resetSnapshotStatus);
 
+    function renderPreview(result) {
+      const title = document.createElement("h2");
+      title.textContent = result.subject;
+      const children = [title];
+      const paragraphs = result.text.split("\n\n");
+      paragraphs.forEach(function (text, index) {
+        const paragraph = document.createElement("p");
+        paragraph.textContent = text;
+        children.push(paragraph);
+        if (index === 2 && result.graph) {
+          const graph = document.createElement("img");
+          graph.className = "snapshot-result-graph";
+          graph.alt = "Partner opportunity preview with example companies";
+          graph.src = "data:image/png;base64," + result.graph;
+          children.push(graph);
+        }
+      });
+      const cta = document.createElement("a");
+      cta.className = "snapshot-result-cta";
+      cta.href = "https://calendly.com/amit-surve-pairlot/40min";
+      cta.textContent = "Schedule a demo";
+      children.push(cta);
+      const mail = document.createElement("p");
+      mail.className = "snapshot-result-mail";
+      mail.textContent = result.email_state === "sent" ? "Your snapshot email has been sent." :
+        result.email_state === "failed" ? "We couldn't send your email. Please contact sales@pairlot.com." :
+        "Your snapshot is being emailed.";
+      children.push(mail);
+      previewPanel.replaceChildren(...children);
+    }
+
+    async function waitForPreview(token, run) {
+      const previewEndpoint = endpoint.replace(/\/request$/, "/preview");
+      let hasPreview = false;
+      let errors = 0;
+      for (let attempt = 0; attempt < 90 && run === previewRun; attempt++) {
+        try {
+          const response = await fetch(previewEndpoint, {method: "POST",
+            headers: {"Content-Type": "application/json"}, body: JSON.stringify({token: token})});
+          if (!response.ok) throw new Error("Snapshot preview unavailable.");
+          const result = await response.json();
+          if (run !== previewRun) return;
+          errors = 0;
+          if (result.state === "ready") {
+            hasPreview = true;
+            renderPreview(result);
+            if (result.email_state !== "sending") return;
+          } else if (result.state === "failed") {
+            previewPanel.textContent = "We couldn't prepare your snapshot. Please contact sales@pairlot.com.";
+            return;
+          }
+        } catch (error) {
+          errors++;
+          if (errors >= 3) {
+            if (!hasPreview && run === previewRun) previewPanel.textContent = "We couldn't load the preview. Please check your email or contact sales@pairlot.com.";
+            return;
+          }
+        }
+        await new Promise(function (resolve) { setTimeout(resolve, 2000); });
+      }
+      if (!hasPreview && run === previewRun) previewPanel.textContent = "Your snapshot is taking longer than expected. Please check your email or contact sales@pairlot.com.";
+    }
+
     form.addEventListener("submit", async function (event) {
       event.preventDefault();
       if (submitting || !securityToken) return;
@@ -371,6 +439,11 @@
         }
         gtag("event", "snapshot_request_accepted", {send_to: "G-KWERVSFLK0"});
         status.textContent = result.message;
+        if (result.preview_token) {
+          const run = ++previewRun;
+          previewPanel.textContent = "Preparing your snapshot…";
+          waitForPreview(result.preview_token, run);
+        }
         form.reset();
         document.getElementById("snapshotPartnerTypes").hidden = true;
       } catch (error) {
